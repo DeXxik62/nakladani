@@ -206,6 +206,7 @@ function ingredientsHtml(r){
     const sizes=[...new Set([200,300,500,700,1000,base,scaleSize].filter(Boolean))].sort((a,b)=>a-b);
     scaler=`<div class="scale">Velikost sklenice <select id="sSize">${sizes.map(s=>`<option value="${s}" ${s===scaleSize?'selected':''}>${s} ml</option>`).join('')}</select> × <button type="button" class="ghost" id="cMinus">−</button> <b id="sCount">${scaleCount}</b> <button type="button" class="ghost" id="cPlus">+</button> ks</div>`;
   }
+  if(!base&&isEditor) scaler='<div class="info" style="text-align:left;padding:4px 0">⚠ Chybí velikost sklenice, přepočet nefunguje. Doplňte ji v úpravě (pole „Recept je na sklenici“).</div>';
   return `<div class="label">Ingredience</div>${scaler}<ul class="ing">${items}</ul><button class="ghost small" id="ingReset">Odškrtnout vše</button>`;
 }
 function wireIng(r){
@@ -371,6 +372,7 @@ $('novy').onclick=()=>openForm(null);
 /* ---------- import receptů (vložený text) ---------- */
 const IMP_FIELDS=['nazev','kategorie','stav','datum','hodnoceni','doba','zakladObjem','zdroj','ingredience','postup','upravit'];
 let impItems=[];
+const REQ=[['kategorie','kategorie'],['doba','doba nakládání'],['zakladObjem','velikost sklenice v ml (přepočet)'],['zdroj','odkaz na zdroj'],['ingredience','ingredience'],['postup','postup'],['upravit','co příště upravit']];
 function impText(v){ return Array.isArray(v)?v.join('\n'):String(v??''); }
 function parseImport(txt){
   let t=String(txt).trim().replace(/^```[a-z]*\s*/i,'').replace(/```\s*$/,'').trim();
@@ -394,7 +396,9 @@ function updateImportPreview(){
     const lines=impItems.map(x=>{
       const ex=typeof x.id==='string'?rows.find(r=>r.id===x.id):null;
       const dup=!ex&&rows.some(r=>String(r.nazev).toLowerCase()===String(x.nazev).toLowerCase());
-      return '• '+(ex?'úprava: ':'nový: ')+x.nazev+(dup?' (pozor, recept se stejným názvem už existuje)':'');
+      const m={...(ex||{}),...x};
+      const miss=REQ.filter(([k])=>{ const v=m[k]; return k==='zakladObjem'?!(+v>0):!impText(v??'').trim(); }).map(([,l])=>l);
+      return '• '+(ex?'úprava: ':'nový: ')+x.nazev+(dup?' (pozor, recept se stejným názvem už existuje)':'')+(miss.length?'\n   ⚠ chybí: '+miss.join(', '):'');
     });
     box.textContent='Nalezeno '+impItems.length+':\n'+lines.join('\n');
     box.style.whiteSpace='pre-wrap';
