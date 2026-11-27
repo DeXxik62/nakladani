@@ -86,7 +86,7 @@ textarea{min-height:70px;resize:vertical;width:100%}
     <label class="full">Postup<textarea name="postup"></textarea></label>
     <label class="full">Co příště upravit / doladit<textarea name="upravit"></textarea></label>
   </div>
-  <div class="actions"><button class="primary" type="submit" id="btnSave">Uložit</button><button type="button" class="ghost" id="zrusit">Zrušit</button></div>
+  <div class="actions"><button class="primary" type="submit" id="btnSave">Uložit</button><button type="button" class="ghost" id="zrusit">Zrušit</button><button type="button" class="ghost" id="btnImport">Import…</button></div>
   <div id="formMsg" class="info" style="padding:6px 0 0;text-align:left"></div>
 </form>
 
@@ -96,6 +96,13 @@ textarea{min-height:70px;resize:vertical;width:100%}
 </main>
 
 <div class="overlay" id="detail" hidden><div class="dialog" id="dialog"></div></div>
+<div class="overlay" id="importDlg" hidden><div class="dialog" style="padding:16px">
+  <div class="label" style="margin-top:0">Import receptů</div>
+  <p style="margin:6px 0 8px;font-size:.9rem;color:var(--muted)">Vložte text s receptem, který vám připravil Claude v chatu (tlačítko Copy u bloku s kódem). Můžete vložit jeden recept i více najednou.</p>
+  <textarea id="impText" style="min-height:160px;font-family:ui-monospace,Consolas,monospace;font-size:.8rem" placeholder='{"nazev": "...", ...}'></textarea>
+  <div id="impPreview" class="info" style="text-align:left;padding:8px 0"></div>
+  <div class="actions"><button class="primary" type="button" id="impGo" disabled>Přidat do databáze</button><button type="button" class="ghost" id="impCancel">Zavřít</button></div>
+</div></div>
 <div class="overlay" id="loginDlg" hidden><div class="dialog" id="loginBox"><form id="loginForm" style="border:0;margin:0">
   <div class="label" style="margin-top:0">Přihlášení editora</div>
   <p style="margin:6px 0 10px;font-size:.9rem;color:var(--muted)">Heslo potřebujete jen k úpravám. Prohlížet recepty může kdokoli s odkazem.</p>
@@ -270,6 +277,7 @@ function openForm(r){
   else { f.elements.stav.value='nápad'; f.elements.hodnoceni.value='0'; }
   if(r&&+r.zakladObjem===0) f.elements.zakladObjem.value='';
   renderStarPick();
+  $('btnImport').hidden=!!r;
   $('fotoInfo').textContent=r&&imgSrc(r)?'Fotka je nastavená. Vyberte novou, pokud ji chcete změnit.':'';
   f.hidden=false; f.scrollIntoView({behavior:'smooth'});
 }
@@ -316,6 +324,64 @@ $('form').addEventListener('submit',async e=>{
 $('zrusit').onclick=closeForm;
 $('novy').onclick=()=>openForm(null);
 ['q','kat','stav'].forEach(id=>$(id).addEventListener('input',render));
+
+/* ---------- import receptů (vložený text) ---------- */
+const IMP_FIELDS=['nazev','kategorie','stav','datum','hodnoceni','doba','zakladObjem','zdroj','ingredience','postup','upravit'];
+let impItems=[];
+function impText(v){ return Array.isArray(v)?v.join('\n'):String(v??''); }
+function parseImport(txt){
+  let t=String(txt).trim().replace(/^```[a-z]*\s*/i,'').replace(/```\s*$/,'').trim();
+  const a=t.search(/[\[{]/);
+  if(a<0) throw new Error('V textu jsem nenašel žádný recept.');
+  t=t.slice(a,Math.max(t.lastIndexOf(']'),t.lastIndexOf('}'))+1);
+  let d=JSON.parse(t);
+  if(d&&!Array.isArray(d)&&Array.isArray(d.recepty)) d=d.recepty;
+  if(!Array.isArray(d)) d=[d];
+  d=d.filter(x=>x&&typeof x==='object'&&x.nazev);
+  if(!d.length) throw new Error('Žádný recept nemá název.');
+  return d;
+}
+function updateImportPreview(){
+  const box=$('impPreview'), go=$('impGo');
+  const v=$('impText').value.trim();
+  impItems=[]; go.disabled=true;
+  if(!v){ box.textContent=''; return; }
+  try{
+    impItems=parseImport(v);
+    const lines=impItems.map(x=>{
+      const ex=typeof x.id==='string'?rows.find(r=>r.id===x.id):null;
+      const dup=!ex&&rows.some(r=>String(r.nazev).toLowerCase()===String(x.nazev).toLowerCase());
+      return '• '+(ex?'úprava: ':'nový: ')+x.nazev+(dup?' (pozor, recept se stejným názvem už existuje)':'');
+    });
+    box.textContent='Nalezeno '+impItems.length+':\n'+lines.join('\n');
+    box.style.whiteSpace='pre-wrap';
+    go.disabled=false;
+  }catch(e){ box.textContent='Text se nepodařilo přečíst: '+e.message; box.style.whiteSpace='normal'; }
+}
+$('btnImport').onclick=()=>{ $('impText').value=''; $('impPreview').textContent=''; $('impGo').disabled=true; $('importDlg').hidden=false; $('impText').focus(); };
+$('impCancel').onclick=()=>{ $('importDlg').hidden=true; };
+$('importDlg').addEventListener('click',e=>{ if(e.target.id==='importDlg') $('importDlg').hidden=true; });
+$('impText').addEventListener('input',updateImportPreview);
+$('impGo').onclick=async()=>{
+  if(!impItems.length||!isEditor) return;
+  $('impGo').disabled=true; $('impPreview').textContent='Přidávám…';
+  let done=0;
+  try{
+    for(let i=0;i<impItems.length;i++){
+      const x=impItems[i];
+      const ex=typeof x.id==='string'?rows.find(r=>r.id===x.id):null;
+      const o={...(ex||{})};
+      for(const k of IMP_FIELDS) if(k in x) o[k]=(k==='hodnoceni'||k==='zakladObjem')?(+x[k]||0):impText(x[k]).trim();
+      const id=ex?ex.id:('r'+Date.now().toString(36)+i);
+      await api('recipes/'+encodeURIComponent(id),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(o)});
+      done++;
+    }
+    $('importDlg').hidden=true; closeForm(); await load();
+  }catch(e){
+    $('impPreview').textContent='Přidáno '+done+' z '+impItems.length+', pak se to zastavilo ('+(e.status===401?'heslo už neplatí, přihlaste se znovu':e.message)+').';
+    $('impGo').disabled=false; await load();
+  }
+};
 
 /* ---------- přihlášení editora ---------- */
 function applyMode(){
