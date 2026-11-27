@@ -56,6 +56,8 @@ textarea{min-height:70px;resize:vertical;width:100%}
 .starbtn{font-size:1.9rem;line-height:1;padding:0 5px;border:none;background:none;color:#d8d0c0;cursor:pointer}
 .starbtn.on{color:#c9a227}
 #loginBox{max-width:360px}
+#pasteZone{border:2px dashed var(--line);border-radius:10px;padding:12px;margin-top:4px;color:var(--muted);font-size:.9rem;background:#fcfaf6;outline:none}
+#pasteZone:focus,#pasteZone.over{border-color:var(--accent);background:#f3f8ec}
 @media(max-width:600px){.fgrid{grid-template-columns:1fr}}
 </style></head>
 <body>
@@ -81,7 +83,15 @@ textarea{min-height:70px;resize:vertical;width:100%}
     <label>Doba nakládání<input name="doba" placeholder="např. 3 týdny"></label>
     <label>Recept je na sklenici (ml)<input type="number" name="zakladObjem" min="0" placeholder="např. 300, pro přepočítání"></label>
     <label class="full">Odkaz na recept<input name="zdroj" type="url" placeholder="https://…"></label>
-    <label class="full">Fotka na dlaždici<input type="file" accept="image/*" id="foto"><span id="fotoInfo"></span></label>
+    <div class="full">
+      <div style="font-size:.85rem;color:var(--muted)">Fotka na dlaždici</div>
+      <div id="pasteZone" tabindex="0">Vložte obrázek ze schránky (Ctrl+V) nebo ho sem přetáhněte.
+        <div style="margin-top:6px"><button type="button" class="ghost small" id="btnPasteClip">Vložit ze schránky</button> <button type="button" class="ghost small" id="btnPickFile">Vybrat soubor…</button></div>
+      </div>
+      <input type="file" accept="image/*" id="foto" hidden>
+      <div id="fotoInfo" style="font-size:.85rem;color:var(--muted);margin-top:4px"></div>
+      <img id="fotoPrev" alt="" hidden style="max-width:180px;border-radius:8px;margin-top:6px">
+    </div>
     <label class="full">Ingredience (jedna na řádek, množství na začátku, např. 1 lžíce soli)<textarea name="ingredience"></textarea></label>
     <label class="full">Postup<textarea name="postup"></textarea></label>
     <label class="full">Co příště upravit / doladit<textarea name="upravit"></textarea></label>
@@ -272,17 +282,50 @@ $('starpick').addEventListener('click',e=>{
 function openForm(r){
   if(!isEditor) return;
   const f=$('form'); f.reset(); pendingFile=null; $('foto').value=''; $('formMsg').textContent='';
+  $('fotoPrev').hidden=true; $('fotoPrev').removeAttribute('src');
   editId=r?r.id:null;
   if(r) FIELDS.forEach(k=>{ f.elements[k].value=r[k]??''; });
   else { f.elements.stav.value='nápad'; f.elements.hodnoceni.value='0'; }
   if(r&&+r.zakladObjem===0) f.elements.zakladObjem.value='';
   renderStarPick();
   $('btnImport').hidden=!!r;
-  $('fotoInfo').textContent=r&&imgSrc(r)?'Fotka je nastavená. Vyberte novou, pokud ji chcete změnit.':'';
+  $('fotoInfo').textContent=r&&imgSrc(r)?'Fotka je nastavená. Vložte novou, pokud ji chcete změnit.':'';
+  if(r&&imgSrc(r)){ $('fotoPrev').src=imgSrc(r); $('fotoPrev').hidden=false; }
   f.hidden=false; f.scrollIntoView({behavior:'smooth'});
 }
 function closeForm(){ $('form').hidden=true; editId=null; pendingFile=null; }
-$('foto').addEventListener('change',e=>{ pendingFile=e.target.files[0]||null; $('fotoInfo').textContent=pendingFile?'Vybráno: '+pendingFile.name:''; });
+function setPending(file){
+  if(!file||!/^image\//.test(file.type||'')){ $('fotoInfo').textContent='To není obrázek.'; return; }
+  pendingFile=file;
+  $('fotoInfo').textContent='Nová fotka je připravená, uloží se po kliknutí na Uložit.';
+  try{ $('fotoPrev').src=URL.createObjectURL(file); $('fotoPrev').hidden=false; }catch(e){}
+}
+$('foto').addEventListener('change',e=>setPending(e.target.files[0]||null));
+$('btnPickFile').onclick=()=>$('foto').click();
+// Ctrl+V kdekoli, když je formulář otevřený a ve schránce je obrázek
+document.addEventListener('paste',e=>{
+  if($('form').hidden) return;
+  const items=[...(e.clipboardData?.items||[])];
+  const it=items.find(i=>i.kind==='file'&&/^image\//.test(i.type));
+  if(!it) return;
+  e.preventDefault(); setPending(it.getAsFile());
+});
+// přetažení obrázku na zónu
+const zone=$('pasteZone');
+['dragenter','dragover'].forEach(n=>zone.addEventListener(n,e=>{ e.preventDefault(); zone.classList.add('over'); }));
+['dragleave','drop'].forEach(n=>zone.addEventListener(n,e=>{ e.preventDefault(); zone.classList.remove('over'); }));
+zone.addEventListener('drop',e=>{ const f=[...(e.dataTransfer?.files||[])].find(x=>/^image\//.test(x.type)); if(f) setPending(f); });
+// tlačítko: přečíst schránku (funguje jen v některých prohlížečích)
+$('btnPasteClip').onclick=async()=>{
+  try{
+    const items=await navigator.clipboard.read();
+    for(const it of items){
+      const t=it.types.find(x=>/^image\//.test(x));
+      if(t){ const b=await it.getType(t); setPending(new File([b],'schranka.'+t.split('/')[1],{type:t})); return; }
+    }
+    $('fotoInfo').textContent='Ve schránce není obrázek. Udělejte screenshot a zkuste to znovu.';
+  }catch(e){ $('fotoInfo').textContent='Prohlížeč přístup ke schránce nepovolil. Klikněte do zóny a stiskněte Ctrl+V.'; }
+};
 
 function shrink(file){
   return new Promise((res,rej)=>{
