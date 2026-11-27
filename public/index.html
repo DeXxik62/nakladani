@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nakládání – recepty</title>
+<style>
+:root{--bg:#faf7f2;--card:#fff;--ink:#2d2a26;--muted:#7a7268;--accent:#5b7f3a;--line:#e6dfd3;--warn:#b5532a}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);line-height:1.45}
+header{padding:20px 16px 4px;max-width:1000px;margin:auto;display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+h1{font-size:1.5rem;margin:0 0 4px}
+.sub{color:var(--muted);font-size:.9rem;margin:0}
+.bar{display:flex;flex-wrap:wrap;gap:8px;max-width:1000px;margin:12px auto;padding:0 16px}
+input,select,textarea,button{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+input[type=search]{flex:1;min-width:180px}
+button{cursor:pointer}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+button.ghost{background:none}
+button.small{padding:4px 8px;font-size:.8rem;margin-top:6px}
+main{max-width:1000px;margin:auto;padding:0 16px 40px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer}
+.card:hover{border-color:var(--accent)}
+.card img,.noimg{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:#efeae0}
+.noimg{display:flex;align-items:center;justify-content:center;font-size:2.5rem}
+.body{padding:10px 12px 12px}
+.body h3{margin:0 0 6px;font-size:1rem}
+.tags{display:flex;gap:6px;flex-wrap:wrap;font-size:.75rem;margin-bottom:4px}
+.tag{background:#efeae0;border-radius:999px;padding:2px 8px;color:var(--muted)}
+.tag.hotovo{background:#dfeed2;color:#3c5c21}
+.tag.priprava{background:#f6e7c8;color:#7a5612}
+.stars{color:#c9a227;letter-spacing:1px;font-size:.95rem}
+.empty,.info{color:var(--muted);padding:12px 16px;text-align:center}
+.edit-only{display:none!important}
+body.editor .edit-only{display:inline-block!important}
+form{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;max-width:968px;margin:0 auto 16px}
+.fgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fgrid label{display:flex;flex-direction:column;gap:4px;font-size:.85rem;color:var(--muted)}
+.full{grid-column:1/-1}
+textarea{min-height:70px;resize:vertical;width:100%}
+.actions{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:flex-start;justify-content:center;padding:20px;overflow:auto;z-index:10}
+.overlay[hidden]{display:none}
+.dialog{background:var(--card);border-radius:14px;max-width:640px;width:100%;overflow:hidden}
+.dialog img{width:100%;max-height:320px;object-fit:cover;display:block}
+.dbody{padding:16px}
+.dbody h2{margin:0 0 6px;font-size:1.25rem}
+.label{font-size:.74rem;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-top:12px}
+.dbody p{margin:2px 0 0;white-space:pre-wrap}
+.upravit{background:#fbf1ea;border-left:3px solid var(--warn);padding:6px 8px;border-radius:6px}
+.ing{list-style:none;padding:0;margin:6px 0 0}
+.ing li{padding:5px 0;border-bottom:1px solid var(--line)}
+.ing label{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+.ing input{margin-top:3px;width:18px;height:18px;padding:0;accent-color:var(--accent)}
+.ing input:checked+span{color:var(--muted);text-decoration:line-through}
+.scale{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0;font-size:.92rem}
+.scale button{min-width:38px;margin:0;padding:6px 12px;font-size:1.05rem}
+.scale b{min-width:1.6em;text-align:center}
+.starbtn{font-size:1.9rem;line-height:1;padding:0 5px;border:none;background:none;color:#d8d0c0;cursor:pointer}
+.starbtn.on{color:#c9a227}
+#loginBox{max-width:360px}
+@media(max-width:600px){.fgrid{grid-template-columns:1fr}}
+</style></head>
+<body>
+<header>
+  <div><h1>Nakládání – recepty</h1><p class="sub">Co jsme dělali, jak to dopadlo a co příště doladit.</p></div>
+  <button class="ghost small" id="btnEditor" style="margin-top:4px">Editor</button>
+</header>
+<div class="bar">
+  <input type="search" id="q" placeholder="Hledat (název, ingredience, postup…)">
+  <select id="kat"><option value="">Všechny kategorie</option></select>
+  <select id="stav"><option value="">Všechny stavy</option><option value="nápad">Nápad</option><option value="v přípravě">V přípravě</option><option value="hotovo">Uděláno</option></select>
+  <button class="primary edit-only" id="novy">+ Nový recept</button>
+</div>
+<div class="info" id="info" hidden></div>
+
+<form id="form" hidden>
+  <div class="fgrid">
+    <label>Název<input name="nazev" required></label>
+    <label>Kategorie<input name="kategorie" list="katlist" placeholder="Zelenina, sýry, pikantní směsi…"><datalist id="katlist"></datalist></label>
+    <label>Stav<select name="stav"><option>nápad</option><option>v přípravě</option><option>hotovo</option></select></label>
+    <label>Datum výroby<input type="date" name="datum"></label>
+    <div class="full"><div style="font-size:.85rem;color:var(--muted)">Hodnocení (klikněte na hvězdičky)</div><input type="hidden" name="hodnoceni" value="0"><div id="starpick"></div></div>
+    <label>Doba nakládání<input name="doba" placeholder="např. 3 týdny"></label>
+    <label>Recept je na sklenici (ml)<input type="number" name="zakladObjem" min="0" placeholder="např. 300, pro přepočítání"></label>
+    <label class="full">Odkaz na recept<input name="zdroj" type="url" placeholder="https://…"></label>
+    <label class="full">Fotka na dlaždici<input type="file" accept="image/*" id="foto"><span id="fotoInfo"></span></label>
+    <label class="full">Ingredience (jedna na řádek, množství na začátku, např. 1 lžíce soli)<textarea name="ingredience"></textarea></label>
+    <label class="full">Postup<textarea name="postup"></textarea></label>
+    <label class="full">Co příště upravit / doladit<textarea name="upravit"></textarea></label>
+  </div>
+  <div class="actions"><button class="primary" type="submit" id="btnSave">Uložit</button><button type="button" class="ghost" id="zrusit">Zrušit</button></div>
+  <div id="formMsg" class="info" style="padding:6px 0 0;text-align:left"></div>
+</form>
+
+<main>
+  <div class="grid" id="grid"></div>
+  <div class="empty" id="prazdno" hidden>Nic nenalezeno.</div>
+</main>
+
+<div class="overlay" id="detail" hidden><div class="dialog" id="dialog"></div></div>
+<div class="overlay" id="loginDlg" hidden><div class="dialog" id="loginBox"><form id="loginForm" style="border:0;margin:0">
+  <div class="label" style="margin-top:0">Přihlášení editora</div>
+  <p style="margin:6px 0 10px;font-size:.9rem;color:var(--muted)">Heslo potřebujete jen k úpravám. Prohlížet recepty může kdokoli s odkazem.</p>
+  <input type="password" id="pwd" placeholder="Heslo" autocomplete="current-password" style="width:100%">
+  <div id="loginMsg" class="info" style="padding:6px 0;text-align:left"></div>
+  <div class="actions"><button class="primary" type="submit">Přihlásit</button><button type="button" class="ghost" id="loginCancel">Zrušit</button></div>
+</form></div></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const stars=n=>'★'.repeat(n)+'☆'.repeat(5-n);
+const stavCls=s=>s==='hotovo'?'hotovo':(s==='v přípravě'?'priprava':'');
+const FIELDS=['nazev','kategorie','stav','datum','hodnoceni','doba','zakladObjem','zdroj','ingredience','postup','upravit'];
+const KEY_STORE='nakladani-editor-key', LS='nakladani-checks-v1';
+
+let rows=[], editKey='', isEditor=false, editId=null, pendingFile=null, openId=null, armed=null;
+let scaleFor=null, scaleSize=0, scaleCount=1;
+
+function lsGet(k){ try{return localStorage.getItem(k);}catch(e){return null;} }
+function lsSet(k,v){ try{ if(v===null) localStorage.removeItem(k); else localStorage.setItem(k,v);}catch(e){} }
+
+async function api(path,opts={}){
+  const headers={...(opts.headers||{})};
+  if(editKey) headers['x-edit-key']=editKey;
+  const r=await fetch('/api/'+path,{...opts,headers});
+  if(!r.ok){ const e=new Error('HTTP '+r.status); e.status=r.status; throw e; }
+  const ct=r.headers.get('content-type')||'';
+  return ct.includes('json')?r.json():r.text();
+}
+
+function imgSrc(r){ return r.imgUrl || (r.imgId?'/api/img/'+r.imgId:''); }
+function kategorie(){ return [...new Set(rows.map(r=>r.kategorie).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'cs')); }
+
+function setInfo(t){ $('info').hidden=!t; $('info').textContent=t||''; }
+
+async function load(){
+  try{ rows=await api('recipes'); setInfo(''); }
+  catch(e){ setInfo('Recepty se nepodařilo načíst. Zkuste stránku znovu načíst.'); rows=[]; }
+  render(); if(openId) showDetail(openId);
+}
+
+function render(){
+  const q=$('q').value.trim().toLowerCase(), kat=$('kat').value, st=$('stav').value;
+  const cats=kategorie();
+  $('kat').innerHTML='<option value="">Všechny kategorie</option>'+cats.map(k=>`<option ${k===kat?'selected':''}>${esc(k)}</option>`).join('');
+  $('katlist').innerHTML=cats.map(k=>`<option value="${esc(k)}">`).join('');
+  const list=rows.filter(r=>(!kat||r.kategorie===kat)&&(!st||r.stav===st)&&
+    (!q||[r.nazev,r.ingredience,r.postup,r.upravit,r.kategorie].join(' ').toLowerCase().includes(q)))
+    .sort((a,b)=>(b.datum||'').localeCompare(a.datum||'')||String(a.nazev).localeCompare(b.nazev,'cs'));
+  $('grid').innerHTML=list.map(r=>{
+    const src=imgSrc(r);
+    return `<div class="card" data-open="${esc(r.id)}">
+      ${src?`<img src="${esc(src)}" alt="" loading="lazy">`:'<div class="noimg">🥒</div>'}
+      <div class="body">
+        <h3>${esc(r.nazev)}</h3>
+        <div class="tags"><span class="tag ${stavCls(r.stav)}">${esc(r.stav)}</span>${r.kategorie?`<span class="tag">${esc(r.kategorie)}</span>`:''}${r.doba?`<span class="tag">⏱ ${esc(r.doba)}</span>`:''}</div>
+        <div class="stars">${stars(+r.hodnoceni||0)}</div>
+      </div></div>`;
+  }).join('');
+  $('prazdno').hidden=list.length>0;
+}
+
+/* ---------- ingredience: přepočet a odškrtávání ---------- */
+function loadChecks(){ try{ return JSON.parse(lsGet(LS)||'{}'); }catch(e){ return {}; } }
+function saveChecks(o){ lsSet(LS,JSON.stringify(o)); }
+function fmtNum(n){ const v=n>=10?Math.round(n*10)/10:Math.round(n*100)/100; return String(v).replace('.',','); }
+function scaleLine(line,f){
+  if(f===1) return line;
+  const m=line.match(/^(cca\s+)?(\d+\s*\/\s*\d+|\d+[.,]\d+|\d+|[¼½¾])\s*(.*)$/i);
+  if(!m) return line;
+  const rest=m[3];
+  if(/^[–-]\s*\d/.test(rest)) return line;
+  let n; const t=m[2];
+  if(t==='¼') n=.25; else if(t==='½') n=.5; else if(t==='¾') n=.75;
+  else if(t.includes('/')){ const [a,b]=t.split('/').map(Number); n=a/b; }
+  else n=parseFloat(t.replace(',','.'));
+  if(!isFinite(n)) return line;
+  return (m[1]||'')+fmtNum(n*f)+' '+rest;
+}
+function ingredientsHtml(r){
+  if(!r.ingredience) return '';
+  if(scaleFor!==r.id){ scaleFor=r.id; scaleSize=+r.zakladObjem||0; scaleCount=1; }
+  const base=+r.zakladObjem||0;
+  const f=base?(scaleSize*scaleCount)/base:1;
+  const checks=loadChecks()[r.id]||[];
+  const lines=String(r.ingredience).split('\n').map(s=>s.trim()).filter(Boolean);
+  const items=lines.map((l,i)=>`<li><label><input type="checkbox" data-ci="${i}" ${checks.includes(i)?'checked':''}><span>${esc(scaleLine(l,f))}</span></label></li>`).join('');
+  let scaler='';
+  if(base){
+    const sizes=[...new Set([200,300,500,700,1000,base,scaleSize].filter(Boolean))].sort((a,b)=>a-b);
+    scaler=`<div class="scale">Velikost sklenice <select id="sSize">${sizes.map(s=>`<option value="${s}" ${s===scaleSize?'selected':''}>${s} ml</option>`).join('')}</select> × <button type="button" class="ghost" id="cMinus">−</button> <b id="sCount">${scaleCount}</b> <button type="button" class="ghost" id="cPlus">+</button> ks</div>`;
+  }
+  return `<div class="label">Ingredience</div>${scaler}<ul class="ing">${items}</ul><button class="ghost small" id="ingReset">Odškrtnout vše</button>`;
+}
+function wireIng(r){
+  const ul=document.querySelector('.ing'); if(!ul) return;
+  ul.addEventListener('change',e=>{
+    const c=e.target.closest('input[data-ci]'); if(!c) return;
+    const all=loadChecks(); const set=new Set(all[r.id]||[]); const i=+c.dataset.ci;
+    if(c.checked) set.add(i); else set.delete(i);
+    all[r.id]=[...set]; saveChecks(all);
+  });
+  const rs=$('ingReset'); if(rs) rs.onclick=()=>{ const all=loadChecks(); delete all[r.id]; saveChecks(all); showDetail(r.id); };
+  const ss=$('sSize'); if(ss) ss.onchange=()=>{ scaleSize=+ss.value; showDetail(r.id); };
+  const cm=$('cMinus'), cp=$('cPlus');
+  if(cm) cm.onclick=()=>{ scaleCount=Math.max(1,scaleCount-1); showDetail(r.id); };
+  if(cp) cp.onclick=()=>{ scaleCount=Math.min(20,scaleCount+1); showDetail(r.id); };
+}
+
+/* ---------- detail ---------- */
+function starsHtml(r){
+  const v=+r.hodnoceni||0;
+  if(!isEditor) return `<div class="stars">${stars(v)}</div>`;
+  return `<div id="dStars">${[1,2,3,4,5].map(i=>`<button type="button" class="starbtn ${i<=v?'on':''}" data-s="${i}" aria-label="${i} hvězd">★</button>`).join('')}</div>`;
+}
+function showDetail(id){
+  const r=rows.find(x=>x.id===id);
+  if(!r){ closeDetail(); return; }
+  openId=id; armed=null;
+  const src=imgSrc(r);
+  const link=/^https:\/\//.test(r.zdroj||'')?`<p><a href="${esc(r.zdroj)}" target="_blank" rel="noopener">Otevřít recept ↗</a></p>`:'';
+  $('dialog').innerHTML=`${src?`<img src="${esc(src)}" alt="">`:''}
+  <div class="dbody">
+    <h2>${esc(r.nazev)}</h2>
+    <div class="tags"><span class="tag ${stavCls(r.stav)}">${esc(r.stav)}</span>${r.kategorie?`<span class="tag">${esc(r.kategorie)}</span>`:''}${r.datum?`<span class="tag">${esc(r.datum)}</span>`:''}${r.doba?`<span class="tag">⏱ nakládání: ${esc(r.doba)}</span>`:''}</div>
+    ${starsHtml(r)}
+    ${link}
+    ${ingredientsHtml(r)}
+    ${r.postup?`<div class="label">Postup</div><p>${esc(r.postup)}</p>`:''}
+    ${r.upravit?`<div class="label">Co příště upravit</div><p class="upravit">${esc(r.upravit)}</p>`:''}
+    <div class="actions"><button class="primary edit-only" id="dEdit">Upravit</button><button class="ghost edit-only" id="dDel">Smazat</button><button class="ghost" id="dClose">Zavřít</button></div>
+  </div>`;
+  $('detail').hidden=false; wireIng(r); wireStars(r);
+  $('dClose').onclick=closeDetail;
+  $('dEdit').onclick=()=>{ closeDetail(); openForm(r); };
+  $('dDel').onclick=async()=>{
+    if(armed!==id){ armed=id; $('dDel').textContent='Opravdu smazat?'; return; }
+    try{ await api('recipes/'+encodeURIComponent(id),{method:'DELETE'}); closeDetail(); await load(); }
+    catch(e){ setInfo('Smazání se nepodařilo ('+e.message+').'); }
+  };
+}
+function wireStars(r){
+  const box=$('dStars'); if(!box) return;
+  box.onclick=async e=>{
+    const b=e.target.closest('button[data-s]'); if(!b) return;
+    const n=+b.dataset.s, v=(+r.hodnoceni===n)?0:n;
+    try{
+      await api('recipes/'+encodeURIComponent(r.id),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({...r,hodnoceni:v})});
+      await load();
+    }catch(_){ setInfo('Hodnocení se nepodařilo uložit.'); }
+  };
+}
+function closeDetail(){ openId=null; scaleFor=null; $('detail').hidden=true; }
+$('detail').addEventListener('click',e=>{ if(e.target.id==='detail') closeDetail(); });
+$('grid').addEventListener('click',e=>{ const c=e.target.closest('[data-open]'); if(c) showDetail(c.dataset.open); });
+
+/* ---------- formulář (jen editor) ---------- */
+function renderStarPick(){
+  const v=+$('form').elements.hodnoceni.value||0;
+  $('starpick').innerHTML=[1,2,3,4,5].map(i=>`<button type="button" class="starbtn ${i<=v?'on':''}" data-s="${i}" aria-label="${i} hvězd">★</button>`).join('')+(v?` <button type="button" class="ghost small" data-s="0">smazat hodnocení</button>`:'');
+}
+$('starpick').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-s]'); if(!b) return;
+  $('form').elements.hodnoceni.value=b.dataset.s; renderStarPick();
+});
+function openForm(r){
+  if(!isEditor) return;
+  const f=$('form'); f.reset(); pendingFile=null; $('foto').value=''; $('formMsg').textContent='';
+  editId=r?r.id:null;
+  if(r) FIELDS.forEach(k=>{ f.elements[k].value=r[k]??''; });
+  else { f.elements.stav.value='nápad'; f.elements.hodnoceni.value='0'; }
+  if(r&&+r.zakladObjem===0) f.elements.zakladObjem.value='';
+  renderStarPick();
+  $('fotoInfo').textContent=r&&imgSrc(r)?'Fotka je nastavená. Vyberte novou, pokud ji chcete změnit.':'';
+  f.hidden=false; f.scrollIntoView({behavior:'smooth'});
+}
+function closeForm(){ $('form').hidden=true; editId=null; pendingFile=null; }
+$('foto').addEventListener('change',e=>{ pendingFile=e.target.files[0]||null; $('fotoInfo').textContent=pendingFile?'Vybráno: '+pendingFile.name:''; });
+
+function shrink(file){
+  return new Promise((res,rej)=>{
+    const url=URL.createObjectURL(file), im=new Image();
+    im.onload=()=>{
+      const s=Math.min(1,800/Math.max(im.width,im.height));
+      const c=document.createElement('canvas');
+      c.width=Math.round(im.width*s); c.height=Math.round(im.height*s);
+      c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+      c.toBlob(b=>{URL.revokeObjectURL(url); b?res(b):rej(new Error('img'));},'image/jpeg',0.8);
+    };
+    im.onerror=()=>{URL.revokeObjectURL(url); rej(new Error('img'));};
+    im.src=url;
+  });
+}
+
+$('form').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const f=e.target, o={};
+  for(const k of FIELDS) o[k]=String(f.elements[k].value||'').trim();
+  o.hodnoceni=+o.hodnoceni||0; o.zakladObjem=+o.zakladObjem||0;
+  const old=editId?rows.find(r=>r.id===editId):null;
+  o.imgId=old?old.imgId||'':''; o.imgUrl=old?old.imgUrl||'':'';
+  $('btnSave').disabled=true; $('formMsg').textContent='Ukládám…';
+  try{
+    if(pendingFile){
+      const blob=await shrink(pendingFile);
+      const newId='i'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+      await api('img/'+newId,{method:'PUT',headers:{'content-type':'image/jpeg'},body:blob});
+      o.imgId=newId; o.imgUrl='';
+    }
+    const id=editId||('r'+Date.now().toString(36));
+    await api('recipes/'+encodeURIComponent(id),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(o)});
+    closeForm(); await load();
+  }catch(err){
+    $('formMsg').textContent=err.status===401?'Heslo už neplatí, přihlaste se znovu.':'Uložení se nepodařilo ('+err.message+').';
+  }finally{ $('btnSave').disabled=false; }
+});
+$('zrusit').onclick=closeForm;
+$('novy').onclick=()=>openForm(null);
+['q','kat','stav'].forEach(id=>$(id).addEventListener('input',render));
+
+/* ---------- přihlášení editora ---------- */
+function applyMode(){
+  document.body.classList.toggle('editor',isEditor);
+  $('btnEditor').textContent=isEditor?'Odhlásit editora':'Editor';
+  if(!isEditor) closeForm();
+}
+$('btnEditor').onclick=()=>{
+  if(isEditor){ editKey=''; isEditor=false; lsSet(KEY_STORE,null); applyMode(); render(); if(openId) showDetail(openId); }
+  else { $('loginMsg').textContent=''; $('pwd').value=''; $('loginDlg').hidden=false; $('pwd').focus(); }
+};
+$('loginCancel').onclick=()=>{ $('loginDlg').hidden=true; };
+$('loginDlg').addEventListener('click',e=>{ if(e.target.id==='loginDlg') $('loginDlg').hidden=true; });
+$('loginForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const key=$('pwd').value;
+  editKey=key;
+  try{
+    await api('login',{method:'POST'});
+    isEditor=true; lsSet(KEY_STORE,key); $('loginDlg').hidden=true; applyMode(); render(); if(openId) showDetail(openId);
+  }catch(err){
+    editKey=''; $('loginMsg').textContent=err.status===401?'Špatné heslo.':(err.status===503?'Heslo editora ještě není nastavené na serveru.':'Přihlášení se nepodařilo.');
+  }
+});
+(async()=>{
+  const saved=lsGet(KEY_STORE);
+  if(saved){ editKey=saved; try{ await api('login',{method:'POST'}); isEditor=true; }catch(e){ editKey=''; lsSet(KEY_STORE,null); } }
+  applyMode(); await load();
+})();
+</script>
+</body></html>

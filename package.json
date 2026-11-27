@@ -1,0 +1,10 @@
+{
+  "name": "nakladani",
+  "private": true,
+  "type": "module",
+  "description": "Rodinná databáze receptů na nakládání",
+  "dependencies": {
+    "@netlify/blobs": "^11.1.12",
+    "@netlify/functions": "^6.1.2"
+  }
+}
